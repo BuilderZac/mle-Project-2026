@@ -102,6 +102,57 @@ class Player:
         return self.y + self.height
 
 
+@dataclass
+class EnvironmentConfig:
+    """
+    Parameterizes physics, hazard distribution, and sensor fidelity to simulate
+    non-stationary production concept drift and covariate drift across eras.
+    """
+    name: str = "era_1_standard"
+    description: str = "Standard physics and balanced hazard mix"
+    gravity_mult: float = 1.0
+    jump_mult: float = 1.0
+    speed_mult: float = 1.0
+    gap_freq_bias: float = 0.0
+    overhead_bias: float = 0.0
+    saw_bias: float = 0.0
+    sensor_noise_std: float = 0.0
+    wind_accel: float = 0.0
+
+
+DRIFT_ERAS: List[EnvironmentConfig] = [
+    EnvironmentConfig(
+        name="era_1_standard",
+        description="Standard physics and balanced ground-spike mix",
+    ),
+    EnvironmentConfig(
+        name="era_2_overhead_surge",
+        description="Concept Drift: Low-ceiling overhead barrier surge (+45% barriers, +10% speed)",
+        speed_mult=1.10,
+        overhead_bias=0.45,
+    ),
+    EnvironmentConfig(
+        name="era_3_heavy_gravity_saws",
+        description="Physics & Hazard Drift: Heavy gravity (+32% g), tighter jump arcs, oscillating saws",
+        gravity_mult=1.32,
+        jump_mult=1.06,
+        gap_freq_bias=0.15,
+        saw_bias=0.35,
+    ),
+    EnvironmentConfig(
+        name="era_4_hyper_wind_sensor_drift",
+        description="Covariate + Speed Drift: +28% speed, headwind, and noisy sensor observations",
+        speed_mult=1.28,
+        overhead_bias=0.18,
+        saw_bias=0.20,
+        sensor_noise_std=0.045,
+        wind_accel=-0.55,
+    ),
+]
+
+DRIFT_ERA_MAP: Dict[str, EnvironmentConfig] = {era.name: era for era in DRIFT_ERAS}
+
+
 class SidescrollerGame:
     """
     2D Sidescroller Platformer environment with infinitely scaling difficulty.
@@ -131,10 +182,17 @@ class SidescrollerGame:
     BASE_SCROLL_SPEED = 4.5
     DIFFICULTY_DISTANCE_SCALE = 450.0  # +1.0 difficulty per 450 distance units
 
-    def __init__(self, seed: Optional[int] = None, max_steps: int = 50_000):
+    def __init__(
+        self,
+        seed: Optional[int] = None,
+        max_steps: int = 50_000,
+        env_config: Optional[EnvironmentConfig] = None,
+    ):
         self.seed_value = seed
         self.rng = random.Random(seed)
+        self.noise_rng = random.Random((seed or 0) + 99991)
         self.max_steps = max_steps
+        self.env_config: EnvironmentConfig = env_config or EnvironmentConfig()
 
         self.player = Player()
         self.platforms: List[Platform] = []
@@ -145,26 +203,32 @@ class SidescrollerGame:
         self.score = 0.0
         self.obstacles_cleared = 0
         self.difficulty = 1.0
-        self.scroll_speed = self.BASE_SCROLL_SPEED
+        self.scroll_speed = self.BASE_SCROLL_SPEED * self.env_config.speed_mult
         self.done = False
         self.death_reason = ""
 
         self.reset(seed=seed)
+
+    def set_env_config(self, env_config: EnvironmentConfig) -> None:
+        """Switch the active environment drift regime."""
+        self.env_config = env_config
 
     def reset(self, seed: Optional[int] = None) -> List[float]:
         """Reset the game to the initial state and return the initial observation."""
         if seed is not None:
             self.seed_value = seed
             self.rng = random.Random(seed)
+            self.noise_rng = random.Random(seed + 99991)
         elif self.seed_value is not None:
             self.rng = random.Random(self.seed_value)
+            self.noise_rng = random.Random(self.seed_value + 99991)
 
         self.steps = 0
         self.distance = 0.0
         self.score = 0.0
         self.obstacles_cleared = 0
         self.difficulty = 1.0
-        self.scroll_speed = self.BASE_SCROLL_SPEED
+        self.scroll_speed = self.BASE_SCROLL_SPEED * self.env_config.speed_mult
         self.done = False
         self.death_reason = ""
 
@@ -197,22 +261,29 @@ class SidescrollerGame:
         quadratic_term = 0.015 * ((self.distance / self.DIFFICULTY_DISTANCE_SCALE) ** 1.35)
         self.difficulty = 1.0 + linear_term + quadratic_term
 
-        # Scroll speed scales unboundedly (sub-linear + linear drift so physics stay playable
-        # early on while eventually overwhelming any fixed reaction window)
-        self.scroll_speed = (
+        # Scroll speed scales unboundedly, modulated by the active drift era's speed_mult
+        base_speed = (
             self.BASE_SCROLL_SPEED
             + 1.35 * math.log1p(self.difficulty - 1.0)
             + 0.22 * (self.difficulty - 1.0)
         )
+        self.scroll_speed = (
+            base_speed * self.env_config.speed_mult
+            if self.env_config.speed_mult != 1.0
+            else base_speed
+        )
 
     def _spawn_world_ahead(self) -> None:
         """Procedurally generate platforms and obstacles ahead of the camera."""
+        eff_grav = self.GRAVITY * self.env_config.gravity_mult
+        eff_jump = abs(self.JUMP_VELOCITY * self.env_config.jump_mult)
+
         while self.platforms[-1].right < self.SCREEN_WIDTH + 600:
             prev = self.platforms[-1]
             diff = self.difficulty
 
-            # Calculate maximum jumpable horizontal gap at current scroll speed
-            air_time = (2.0 * abs(self.JUMP_VELOCITY)) / self.GRAVITY
+            # Calculate maximum jumpable horizontal gap at current physics & scroll speed
+            air_time = (2.0 * eff_jump) / eff_grav
             max_jump_dist = (self.scroll_speed + 1.5) * air_time * 0.72
 
             # Gap scales with difficulty, starting small and approaching max_jump_dist
@@ -221,7 +292,8 @@ class SidescrollerGame:
             max_gap = max(min_gap + 15.0, max_jump_dist * gap_ratio)
 
             # Decide whether to insert a gap or a step change
-            has_gap = self.rng.random() < min(0.85, 0.35 + 0.05 * (diff - 1.0))
+            gap_prob = min(0.90, max(0.05, 0.35 + self.env_config.gap_freq_bias + 0.05 * (diff - 1.0)))
+            has_gap = self.rng.random() < gap_prob
             gap = self.rng.uniform(min_gap, max_gap) if has_gap else 0.0
 
             # Platform width shrinks as difficulty increases
@@ -249,19 +321,19 @@ class SidescrollerGame:
 
     def _spawn_obstacles_on_platform(self, plat: Platform, diff: float) -> None:
         """Spawn 0, 1, or multiple obstacles on a newly generated platform."""
-        # Leave safe landing and takeoff margins on each platform
         safe_margin_left = max(55.0, 95.0 - 3.0 * (diff - 1.0))
         safe_margin_right = max(50.0, 85.0 - 3.0 * (diff - 1.0))
         usable_length = plat.width - safe_margin_left - safe_margin_right
         if usable_length < 40.0:
             return
 
-        # Obstacle probability scales toward 0.95 as difficulty increases
-        spawn_prob = min(0.95, 0.42 + 0.065 * (diff - 1.0))
+        spawn_prob = min(
+            0.96,
+            0.42 + 0.25 * max(0.0, self.env_config.overhead_bias + self.env_config.saw_bias) + 0.065 * (diff - 1.0),
+        )
         if self.rng.random() > spawn_prob:
             return
 
-        # Number of obstacles on a single platform can scale with difficulty
         max_obstacles = max(1, min(3, int(usable_length // 150.0)))
         num_obstacles = 1
         if max_obstacles > 1 and self.rng.random() < min(0.75, 0.15 * (diff - 1.0)):
@@ -272,10 +344,13 @@ class SidescrollerGame:
             seg_start = plat.x + safe_margin_left + i * segment_width
             obs_x = seg_start + self.rng.uniform(5.0, max(10.0, segment_width - 40.0))
 
-            # Choose obstacle type based on difficulty
+            # Choose obstacle type based on difficulty and active drift era biases
             roll = self.rng.random()
-            saw_chance = min(0.35, max(0.0, (diff - 2.0) * 0.06))
-            overhead_chance = min(0.35, 0.18 + 0.02 * (diff - 1.0))
+            saw_chance = min(0.65, max(0.0, self.env_config.saw_bias + max(0.0, (diff - 2.0) * 0.06)))
+            overhead_chance = min(
+                0.75,
+                max(0.0, 0.18 + self.env_config.overhead_bias + 0.02 * (diff - 1.0)),
+            )
 
             if roll < saw_chance:
                 # Vertically oscillating saw blade
@@ -352,19 +427,19 @@ class SidescrollerGame:
         if self.player.on_ground and was_ducking != self.player.is_ducking:
             self.player.y = prev_bottom - self.player.height
 
-        # Handle Jump
+        # Handle Jump (modulated by active drift era jump_mult)
         if action == ACTION_JUMP and self.player.on_ground:
-            self.player.vy = self.JUMP_VELOCITY
+            self.player.vy = self.JUMP_VELOCITY * self.env_config.jump_mult
             self.player.on_ground = False
 
-        # Handle horizontal relative adjustments (LEFT / RIGHT)
+        # Handle horizontal relative adjustments (LEFT / RIGHT) + drift era wind
         if action == ACTION_LEFT:
-            self.player.vx = -self.HORIZONTAL_ACCEL
+            self.player.vx = -self.HORIZONTAL_ACCEL + self.env_config.wind_accel
         elif action == ACTION_RIGHT:
-            self.player.vx = self.HORIZONTAL_ACCEL
+            self.player.vx = self.HORIZONTAL_ACCEL + self.env_config.wind_accel
         else:
-            # Gently decay relative velocity
-            self.player.vx *= 0.6
+            # Gently decay relative velocity plus any environmental wind drift
+            self.player.vx = self.player.vx * 0.6 + self.env_config.wind_accel
 
         # Update player horizontal position within screen bounds
         self.player.x = max(
@@ -372,9 +447,14 @@ class SidescrollerGame:
             min(self.MAX_PLAYER_X, self.player.x + self.player.vx),
         )
 
-        # Apply gravity (faster fall if ducking in mid-air)
-        grav = self.FAST_FALL_GRAVITY if (self.player.is_ducking and not self.player.on_ground) else self.GRAVITY
-        self.player.vy = min(18.0, self.player.vy + grav)
+        # Apply gravity (faster fall if ducking in mid-air), modulated by era gravity_mult
+        base_grav = (
+            self.FAST_FALL_GRAVITY
+            if (self.player.is_ducking and not self.player.on_ground)
+            else self.GRAVITY
+        )
+        grav = base_grav * self.env_config.gravity_mult
+        self.player.vy = min(20.0, self.player.vy + grav)
         self.player.y += self.player.vy
 
         # Scroll world left by scroll_speed
@@ -527,7 +607,7 @@ class SidescrollerGame:
             obs2_dx = 600.0
             obs2_dy = 0.0
 
-        return [
+        raw_vec = [
             px / self.SCREEN_WIDTH,
             py / self.SCREEN_HEIGHT,
             self.player.vy / 20.0,
@@ -545,6 +625,14 @@ class SidescrollerGame:
             min(1.0, obs2_dx / 500.0),
             obs2_dy / 200.0,
         ]
+        noise_std = self.env_config.sensor_noise_std
+        if noise_std > 0.0:
+            # Inject covariate sensor noise on continuous distance/velocity channels
+            binary_indices = {3, 4, 13}
+            for idx in range(len(raw_vec)):
+                if idx not in binary_indices:
+                    raw_vec[idx] += self.noise_rng.gauss(0.0, noise_std)
+        return raw_vec
 
     def _get_info(self) -> Dict[str, object]:
         return {
@@ -555,6 +643,7 @@ class SidescrollerGame:
             "scroll_speed": round(self.scroll_speed, 2),
             "obstacles_cleared": self.obstacles_cleared,
             "death_reason": self.death_reason,
+            "era": self.env_config.name,
         }
 
 
@@ -576,11 +665,9 @@ class TkinterGameViewer:
         self.available_models = [RandomBaselineModel(seed=42)]
         loaded = load_trained_models()
         if loaded:
-            self.available_models.extend([
-                loaded["linear"],
-                loaded["qlearning"],
-                loaded["mlp"],
-            ])
+            for key in ("linear", "qlearning", "mlp", "tree", "reinforce", "knn", "rnn"):
+                if key in loaded:
+                    self.available_models.append(loaded[key])
 
         if model is None:
             model = self.available_models[-1] if len(self.available_models) > 1 else self.available_models[0]
@@ -639,20 +726,25 @@ class TkinterGameViewer:
         title_mode = "Human Player" if self.human_mode else f"AI Model: {getattr(self.model, 'name', 'Agent')}"
         self.root.title(f"MLE 2026 - Infinite Scaling Sidescroller [{title_mode}]")
 
+    def _reset_current_episode(self) -> None:
+        if self.model is not None and hasattr(self.model, "reset_episode"):
+            self.model.reset_episode()
+        self.game.reset()
+
     def _on_key_press(self, event) -> None:
         key = event.keysym.lower()
         self.pressed_keys.add(key)
         if key == "r":
             self.episode += 1
             self.death_pause_ticks = 0
-            self.game.reset()
+            self._reset_current_episode()
         elif key in ("tab", "m"):
             self.human_mode = not self.human_mode
             self._update_title()
             if self.game.done:
                 self.episode += 1
                 self.death_pause_ticks = 0
-                self.game.reset()
+                self._reset_current_episode()
         elif key == "n":
             self.human_mode = False
             self.model_index = (self.model_index + 1) % len(self.available_models)
@@ -661,7 +753,18 @@ class TkinterGameViewer:
             self._update_title()
             self.episode += 1
             self.death_pause_ticks = 0
-            self.game.reset()
+            self._reset_current_episode()
+        elif key == "e":
+            era_idx = next(
+                (i for i, e in enumerate(DRIFT_ERAS) if e.name == self.game.env_config.name),
+                0,
+            )
+            next_era = DRIFT_ERAS[(era_idx + 1) % len(DRIFT_ERAS)]
+            self.game.set_env_config(next_era)
+            self._update_title()
+            self.episode += 1
+            self.death_pause_ticks = 0
+            self._reset_current_episode()
         elif key == "escape":
             self.root.destroy()
 
@@ -709,7 +812,7 @@ class TkinterGameViewer:
             if self.death_pause_ticks >= 35:
                 self.death_pause_ticks = 0
                 self.episode += 1
-                self.game.reset()
+                self._reset_current_episode()
 
         self._render()
         self.root.after(16, self._tick)  # ~60 FPS
@@ -803,8 +906,8 @@ if __name__ == "__main__":
     parser.add_argument("--watch", "--watch-random", dest="watch_random", action="store_true", help="Watch the random baseline model play in a GUI window.")
     parser.add_argument(
         "--watch-model",
-        choices=["random", "linear", "qlearning", "mlp"],
-        help="Watch a specific trained model ('random', 'linear', 'qlearning', or 'mlp') in the GUI window.",
+        choices=["random", "evolinear", "linear", "qlearning", "mlp", "tree", "reinforce", "knn", "rnn"],
+        help="Watch a specific trained model ('random', 'linear', 'qlearning', 'mlp', 'tree', 'reinforce', 'knn', 'rnn') in the GUI window.",
     )
     parser.add_argument("--headless", action="store_true", help="Run a single headless test episode without opening a window.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed for the game environment.")
@@ -819,17 +922,19 @@ if __name__ == "__main__":
             state, reward, done, info = game_env.step(action)
         print(f"Headless episode complete: {info}")
     elif args.watch_model:
-        from baseline_model import RandomBaselineModel
+        from baseline_model import EvolvableLinearModel, RandomBaselineModel
         from models import load_trained_models
 
         if args.watch_model == "random":
             chosen_model = RandomBaselineModel(seed=args.seed)
+        elif args.watch_model == "evolinear":
+            chosen_model = EvolvableLinearModel(seed=args.seed, generation=1)
         else:
             trained = load_trained_models()
-            if not trained:
+            if not trained or args.watch_model not in trained:
                 print("Trained models not found on disk; training now...")
-                from train_and_compare import run_training_and_comparison
-                run_training_and_comparison(eval_episodes=50, eval_seed=1000)
+                from trainAndCompare import runTrainingAndComparison
+                runTrainingAndComparison(evalEpisodes=50, evalSeed=1000)
                 trained = load_trained_models()
             chosen_model = trained[args.watch_model]
         viewer = TkinterGameViewer(game_env, model=chosen_model, human_mode=False)

@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>MLE 2026 — Production Model Decay & Redeployment Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --panel: #131a2a;
+    --border: #23304d;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --cyan: #38bdf8;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #f43f5e;
+    --purple: #a855f7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 32px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 16px;
+    margin-bottom: 22px;
+  }
+  h1 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+  .subtitle { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+    gap: 14px;
+    margin-bottom: 22px;
+  }
+  .kpi-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .kpi-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi-val { font-size: 24px; font-weight: 700; margin-top: 6px; }
+  .kpi-sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+    margin-bottom: 20px;
+  }
+  .panel h2 { margin: 0 0 12px 0; font-size: 15px; color: #f8fafc; }
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  svg { width: 100%; height: auto; display: block; background: #0e1422; border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { color: var(--muted); font-weight: 600; background: #0f1626; }
+  .hp-cell { color: var(--muted); font-family: Consolas, monospace; font-size: 11.5px; max-width: 320px; }
+  .badge { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .badge-active { background: rgba(16,185,129,0.2); color: #34d399; border: 1px solid #10b981; }
+  .badge-superseded { background: rgba(148,163,184,0.15); color: #cbd5e1; }
+  .badge-rollback { background: rgba(244,63,94,0.2); color: #fb7185; border: 1px solid #f43f5e; }
+  .event-list { max-height: 290px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+  .event-item { padding: 7px 10px; border-radius: 6px; background: #0e1422; border-left: 3px solid var(--cyan); }
+  .ev-promo { border-left-color: var(--green); }
+  .ev-alert { border-left-color: var(--amber); }
+  .ev-era { border-left-color: var(--purple); }
+  .ev-canary { border-left-color: var(--cyan); }
+  .ev-ep { font-family: Consolas, monospace; color: var(--muted); margin-right: 8px; }
+  .ev-tag { font-weight: 700; margin-right: 8px; }
+  .ev-era-lbl { color: #c084fc; margin-right: 6px; font-family: Consolas, monospace; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); margin-bottom: 10px; flex-wrap: wrap; }
+  .leg-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+  #tooltip {
+    position: fixed; pointer-events: none; display: none;
+    background: rgba(15, 23, 42, 0.96); border: 1px solid #38bdf8;
+    padding: 8px 11px; border-radius: 6px; font-size: 12px; color: #f8fafc; z-index: 999;
+  }
+</style>
+</head>
+<body>
+<div id="tooltip"></div>
+<header>
+  <div>
+    <h1>Production Model Evolution & Zero-Downtime Redeployment</h1>
+    <div class="subtitle">MLOps Observability: Concept Drift Eras &bull; PSI Drift &bull; Paired 95% CI Gate &bull; Shadow &amp; Canary Rollouts</div>
+  </div>
+  <div class="badge badge-active">Mode: zero_downtime_async_mlops</div>
+</header>
+
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Service Availability</div>
+    <div class="kpi-val" style="color: var(--green);">100.0%</div>
+    <div class="kpi-sub">Downtime: 0.00 ms across 120 live eps</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Live Mean Score</div>
+    <div class="kpi-val" style="color: var(--cyan);">774.4</div>
+    <div class="kpi-sub">Random Floor: 420.2 (+84.3%)</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Active Model Version</div>
+    <div class="kpi-val">v3</div>
+    <div class="kpi-sub">QLearning (QLearningModel(gen=2))</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Model Promotions</div>
+    <div class="kpi-val" style="color: var(--green);">3</div>
+    <div class="kpi-sub">Architecture Switches: 2</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Canary / Gate Safety</div>
+    <div class="kpi-val" style="color: var(--amber);">0</div>
+    <div class="kpi-sub">Automated Canary Circuit-Breaker Rollbacks</div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Live Production Score Timeline Across Drift Eras</h2>
+  <div class="legend">
+    <span><span class="leg-dot" style="background:#38bdf8;"></span>Rolling Mean Score</span>
+    <span><span class="leg-dot" style="background:#64748b;"></span>GA Episode Score</span>
+    <span><span class="leg-dot" style="background:#facc15;"></span>Canary Traffic Episode</span>
+    <span><span class="leg-dot" style="background:#f43f5e;"></span>Random Baseline Floor</span>
+    <span><span class="leg-dot" style="background:#10b981;"></span>Version Promotion (GA)</span>
+    <span><span class="leg-dot" style="background:#f59e0b;"></span>Decay / Drift Alert</span>
+  </div>
+  <svg id="scoreChart" viewBox="0 0 1100 320"></svg>
+</div>
+
+<div class="two-col">
+  <div class="panel">
+    <h2>Covariate Feature Drift (PSI)</h2>
+    <svg id="psiChart" viewBox="0 0 540 210"></svg>
+  </div>
+  <div class="panel">
+    <h2>Real-Time Inference p99 Latency (60 FPS Budget &le; 0.50 ms)</h2>
+    <svg id="latChart" viewBox="0 0 540 210"></svg>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Versioned Model Registry &amp; Lineage Store</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Ver</th><th>Parent</th><th>Architecture</th><th>Drift Era</th>
+        <th>Bench Mean</th><th>p10 Tail</th><th>Paired 95% CI Gain</th>
+        <th>p99 Latency</th><th>Shadow Agree</th><th>Status</th><th>Mutated Hyperparameters</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><strong>v3</strong></td><td>v2</td><td><code>QLearning</code></td><td>era_1_standard_recurrence</td><td>774.38</td><td>401.6</td><td>+235.1 (CI&ge;68.9)</td><td>0.0015 ms</td><td>3.4%</td><td><span class='badge badge-active'>ACTIVE</span></td><td class='hp-cell'>learning_rate=0.143, gamma=0.96, n_step=19, epsilon_decay=0.984, ttc_jump_horizon=9.55, mutation_rate=0.115, mutation_scale=0.664</td></tr><tr><td><strong>v2</strong></td><td>v1</td><td><code>RecurrentRNN</code></td><td>era_4_hyper_wind_sensor_drift</td><td>659.57</td><td>202.0</td><td>+290.5 (CI&ge;130.0)</td><td>0.0335 ms</td><td>7.3%</td><td><span class='badge badge-superseded'>SUPERSEDED</span></td><td class='hp-cell'>hidden_dim=10, context_leak=0.65, population_size=24, mutation_rate=0.3, mutation_scale=0.379</td></tr><tr><td><strong>v1</strong></td><td>v0_floor</td><td><code>KNNMemory</code></td><td>era_1_standard</td><td>883.13</td><td>442.5</td><td>+462.9 (CI&ge;291.4)</td><td>0.1185 ms</td><td>20.0%</td><td><span class='badge badge-superseded'>SUPERSEDED</span></td><td class='hp-cell'>k_neighbors=3, distance_power=1.5, max_prototypes=64, merge_radius=0.3, learning_rate=0.165, n_step=18, mutation_rate=0.25, mutation_scale=0.5</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <h2>MLOps Lifecycle Event Audit Log</h2>
+  <div class="event-list">
+    <div class='event-item ev-era'><span class='ev-ep'>Ep   1</span><span class='ev-tag'>ERA_SHIFT</span><span class='ev-era-lbl'>[era_1_standard]</span> <span class='ev-detail'>Standard physics and balanced ground-spike mix</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep   1</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_1_standard]</span> <span class='ev-detail'>Initial RandomBaselineModel floor upgrade</span></div><div class='event-item ev-canary'><span class='ev-ep'>Ep   5</span><span class='ev-tag'>CANARY_START</span><span class='ev-era-lbl'>[era_1_standard]</span> <span class='ev-detail'>Passed all gates: delta=+462.89 (95% CI [+291.41, +634.37], t=4.44, p99=0.118ms)</span></div><div class='event-item ev-promo'><span class='ev-ep'>Ep  10</span><span class='ev-tag'>PROMOTION</span><span class='ev-era-lbl'>[era_1_standard]</span> <span class='ev-detail'>Canary graduated to 100% GA across 6 canary episodes (live_mean=648.8)</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep  14</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_1_standard]</span> <span class='ev-detail'>[page_hinkley_drift] Page-Hinkley statistic (1229.3) exceeded threshold (950.0)</span></div><div class='event-item ev-era'><span class='ev-ep'>Ep  25</span><span class='ev-tag'>ERA_SHIFT</span><span class='ev-era-lbl'>[era_2_overhead_surge]</span> <span class='ev-detail'>Concept Drift: Low-ceiling overhead barrier surge (+45% barriers, +10% speed)</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep  30</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_2_overhead_surge]</span> <span class='ev-detail'>[page_hinkley_drift] Page-Hinkley statistic (1116.3) exceeded threshold (950.0)</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep  36</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_2_overhead_surge]</span> <span class='ev-detail'>[relative_score_decay] Rolling mean decayed -34.2% (581.5 vs ref 883.1)</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep  43</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_2_overhead_surge]</span> <span class='ev-detail'>[relative_score_decay] Rolling mean decayed -38.4% (543.9 vs ref 883.1)</span></div><div class='event-item ev-era'><span class='ev-ep'>Ep  49</span><span class='ev-tag'>ERA_SHIFT</span><span class='ev-era-lbl'>[era_3_heavy_gravity_saws]</span> <span class='ev-detail'>Physics &amp; Hazard Drift: Heavy gravity (+32% g), tighter jump arcs, oscillating saws</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep  49</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_3_heavy_gravity_saws]</span> <span class='ev-detail'>[page_hinkley_drift] Page-Hinkley statistic (2959.7) exceeded threshold (950.0)</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep  68</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_3_heavy_gravity_saws]</span> <span class='ev-detail'>[page_hinkley_drift] Page-Hinkley statistic (999.4) exceeded threshold (950.0)</span></div><div class='event-item ev-era'><span class='ev-ep'>Ep  73</span><span class='ev-tag'>ERA_SHIFT</span><span class='ev-era-lbl'>[era_4_hyper_wind_sensor_drift]</span> <span class='ev-detail'>Covariate + Speed Drift: +28% speed, headwind, and noisy sensor observations</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep  75</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_4_hyper_wind_sensor_drift]</span> <span class='ev-detail'>[relative_score_decay] Rolling mean decayed -25.8% (655.2 vs ref 883.1)</span></div><div class='event-item ev-canary'><span class='ev-ep'>Ep  79</span><span class='ev-tag'>CANARY_START</span><span class='ev-era-lbl'>[era_4_hyper_wind_sensor_drift]</span> <span class='ev-detail'>Passed all gates: delta=+290.54 (95% CI [+130.02, +451.05], t=2.98, p99=0.034ms)</span></div><div class='event-item ev-promo'><span class='ev-ep'>Ep  84</span><span class='ev-tag'>PROMOTION</span><span class='ev-era-lbl'>[era_4_hyper_wind_sensor_drift]</span> <span class='ev-detail'>Canary graduated to 100% GA across 4 canary episodes (live_mean=866.3)</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep  84</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_4_hyper_wind_sensor_drift]</span> <span class='ev-detail'>[relative_score_decay] Rolling mean decayed -25.0% (662.2 vs ref 883.1)</span></div><div class='event-item ev-era'><span class='ev-ep'>Ep  97</span><span class='ev-tag'>ERA_SHIFT</span><span class='ev-era-lbl'>[era_1_standard_recurrence]</span> <span class='ev-detail'>Standard physics and balanced ground-spike mix</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep 102</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_1_standard_recurrence]</span> <span class='ev-detail'>[page_hinkley_drift] Page-Hinkley statistic (1114.8) exceeded threshold (950.0)</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep 109</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_1_standard_recurrence]</span> <span class='ev-detail'>[relative_score_decay] Rolling mean decayed -29.7% (463.5 vs ref 659.6)</span></div><div class='event-item ev-canary'><span class='ev-ep'>Ep 113</span><span class='ev-tag'>CANARY_START</span><span class='ev-era-lbl'>[era_1_standard_recurrence]</span> <span class='ev-detail'>Passed all gates: delta=+235.06 (95% CI [+68.89, +401.24], t=2.33, p99=0.002ms)</span></div><div class='event-item ev-promo'><span class='ev-ep'>Ep 118</span><span class='ev-tag'>PROMOTION</span><span class='ev-era-lbl'>[era_1_standard_recurrence]</span> <span class='ev-detail'>Canary graduated to 100% GA across 3 canary episodes (live_mean=541.0)</span></div><div class='event-item ev-alert'><span class='ev-ep'>Ep 118</span><span class='ev-tag'>DECAY_ALERT</span><span class='ev-era-lbl'>[era_1_standard_recurrence]</span> <span class='ev-detail'>[relative_score_decay] Rolling mean decayed -21.9% (515.4 vs ref 659.6)</span></div>
+  </div>
+</div>
+
+<script>
+const DATA = {"timeline": [{"episode": 1, "era": "era_1_standard", "model_name": "RandomBaselineModel", "model_type": "RandomBaseline", "version": "v0_floor", "score": 143.11, "rolling_mean": 143.11, "psi": 0.0, "p99_latency_ms": 0.0026, "is_canary": false}, {"episode": 2, "era": "era_1_standard", "model_name": "RandomBaselineModel", "model_type": "RandomBaseline", "version": "v0_floor", "score": 120.12, "rolling_mean": 131.62, "psi": 0.0, "p99_latency_ms": 0.001, "is_canary": false}, {"episode": 3, "era": "era_1_standard", "model_name": "RandomBaselineModel", "model_type": "RandomBaseline", "version": "v0_floor", "score": 485.38, "rolling_mean": 249.54, "psi": 0.0, "p99_latency_ms": 0.0018, "is_canary": false}, {"episode": 4, "era": "era_1_standard", "model_name": "RandomBaselineModel", "model_type": "RandomBaseline", "version": "v0_floor", "score": 211.1, "rolling_mean": 239.93, "psi": 0.0, "p99_latency_ms": 0.0018, "is_canary": false}, {"episode": 5, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "canary", "score": 1863.28, "rolling_mean": 564.6, "psi": 0.0, "p99_latency_ms": 0.0737, "is_canary": true}, {"episode": 6, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "canary", "score": 145.57, "rolling_mean": 494.76, "psi": 0.0, "p99_latency_ms": 0.0616, "is_canary": true}, {"episode": 7, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "canary", "score": 316.67, "rolling_mean": 469.32, "psi": 0.0, "p99_latency_ms": 0.0631, "is_canary": true}, {"episode": 8, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "canary", "score": 378.28, "rolling_mean": 457.94, "psi": 0.0, "p99_latency_ms": 0.0624, "is_canary": true}, {"episode": 9, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "canary", "score": 891.35, "rolling_mean": 551.47, "psi": 0.0, "p99_latency_ms": 0.0657, "is_canary": true}, {"episode": 10, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "canary", "score": 297.35, "rolling_mean": 573.62, "psi": 0.0, "p99_latency_ms": 0.062, "is_canary": true}, {"episode": 11, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1733.02, "rolling_mean": 1733.02, "psi": 0.7168, "p99_latency_ms": 0.0878, "is_canary": false}, {"episode": 12, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 526.55, "rolling_mean": 1129.78, "psi": 0.1547, "p99_latency_ms": 0.0626, "is_canary": false}, {"episode": 13, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 420.41, "rolling_mean": 893.33, "psi": 0.1112, "p99_latency_ms": 0.0629, "is_canary": false}, {"episode": 14, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 368.13, "rolling_mean": 762.03, "psi": 0.0978, "p99_latency_ms": 0.0629, "is_canary": false}, {"episode": 15, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1220.7, "rolling_mean": 853.76, "psi": 0.0846, "p99_latency_ms": 0.1235, "is_canary": false}, {"episode": 16, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1644.58, "rolling_mean": 985.56, "psi": 0.093, "p99_latency_ms": 0.1206, "is_canary": false}, {"episode": 17, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1293.01, "rolling_mean": 1029.49, "psi": 0.0688, "p99_latency_ms": 0.1335, "is_canary": false}, {"episode": 18, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1289.8, "rolling_mean": 1062.03, "psi": 0.0512, "p99_latency_ms": 0.1191, "is_canary": false}, {"episode": 19, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 566.08, "rolling_mean": 916.16, "psi": 0.0546, "p99_latency_ms": 0.1377, "is_canary": false}, {"episode": 20, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 442.88, "rolling_mean": 905.7, "psi": 0.0384, "p99_latency_ms": 0.1309, "is_canary": false}, {"episode": 21, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1396.4, "rolling_mean": 1027.7, "psi": 0.0339, "p99_latency_ms": 0.1256, "is_canary": false}, {"episode": 22, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1722.61, "rolling_mean": 1197.01, "psi": 0.0248, "p99_latency_ms": 0.066, "is_canary": false}, {"episode": 23, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 655.05, "rolling_mean": 1126.3, "psi": 0.0264, "p99_latency_ms": 0.0701, "is_canary": false}, {"episode": 24, "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1386.01, "rolling_mean": 1093.98, "psi": 0.0308, "p99_latency_ms": 0.0644, "is_canary": false}, {"episode": 25, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1131.57, "rolling_mean": 1073.8, "psi": 0.0309, "p99_latency_ms": 0.0638, "is_canary": false}, {"episode": 26, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 863.39, "rolling_mean": 1020.5, "psi": 0.0353, "p99_latency_ms": 0.0645, "is_canary": false}, {"episode": 27, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 267.76, "rolling_mean": 983.21, "psi": 0.0351, "p99_latency_ms": 0.0637, "is_canary": false}, {"episode": 28, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 2013.94, "rolling_mean": 1179.59, "psi": 0.0677, "p99_latency_ms": 0.0637, "is_canary": false}, {"episode": 29, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 438.07, "rolling_mean": 1059.8, "psi": 0.0728, "p99_latency_ms": 0.0614, "is_canary": false}, {"episode": 30, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 141.86, "rolling_mean": 862.21, "psi": 0.0861, "p99_latency_ms": 0.0624, "is_canary": false}, {"episode": 31, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 822.87, "rolling_mean": 883.18, "psi": 0.0965, "p99_latency_ms": 0.1347, "is_canary": false}, {"episode": 32, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 184.91, "rolling_mean": 733.05, "psi": 0.0927, "p99_latency_ms": 0.134, "is_canary": false}, {"episode": 33, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 355.19, "rolling_mean": 636.0, "psi": 0.0952, "p99_latency_ms": 0.2028, "is_canary": false}, {"episode": 34, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1986.56, "rolling_mean": 776.39, "psi": 0.1077, "p99_latency_ms": 0.1227, "is_canary": false}, {"episode": 35, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 310.0, "rolling_mean": 781.67, "psi": 0.1149, "p99_latency_ms": 0.1197, "is_canary": false}, {"episode": 36, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 412.78, "rolling_mean": 581.53, "psi": 0.1349, "p99_latency_ms": 0.1172, "is_canary": false}, {"episode": 37, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 772.33, "rolling_mean": 623.31, "psi": 0.1402, "p99_latency_ms": 0.1255, "is_canary": false}, {"episode": 38, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1064.37, "rolling_mean": 738.63, "psi": 0.1414, "p99_latency_ms": 0.1375, "is_canary": false}, {"episode": 39, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 289.52, "rolling_mean": 671.96, "psi": 0.1638, "p99_latency_ms": 0.1249, "is_canary": false}, {"episode": 40, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 386.27, "rolling_mean": 697.13, "psi": 0.1385, "p99_latency_ms": 0.1162, "is_canary": false}, {"episode": 41, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 474.89, "rolling_mean": 712.09, "psi": 0.1377, "p99_latency_ms": 0.1386, "is_canary": false}, {"episode": 42, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 131.14, "rolling_mean": 480.16, "psi": 0.1489, "p99_latency_ms": 0.066, "is_canary": false}, {"episode": 43, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 820.29, "rolling_mean": 543.95, "psi": 0.1435, "p99_latency_ms": 0.1167, "is_canary": false}, {"episode": 44, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 827.44, "rolling_mean": 595.78, "psi": 0.1725, "p99_latency_ms": 0.1257, "is_canary": false}, {"episode": 45, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 444.23, "rolling_mean": 554.77, "psi": 0.1592, "p99_latency_ms": 0.1345, "is_canary": false}, {"episode": 46, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 732.86, "rolling_mean": 513.33, "psi": 0.1731, "p99_latency_ms": 0.1242, "is_canary": false}, {"episode": 47, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1280.68, "rolling_mean": 637.23, "psi": 0.1587, "p99_latency_ms": 0.1213, "is_canary": false}, {"episode": 48, "era": "era_2_overhead_surge", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 887.74, "rolling_mean": 699.91, "psi": 0.1434, "p99_latency_ms": 0.1316, "is_canary": false}, {"episode": 49, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 2087.05, "rolling_mean": 901.43, "psi": 0.1196, "p99_latency_ms": 0.064, "is_canary": false}, {"episode": 50, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1055.49, "rolling_mean": 1016.97, "psi": 0.1422, "p99_latency_ms": 0.133, "is_canary": false}, {"episode": 51, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1241.7, "rolling_mean": 1069.65, "psi": 0.1112, "p99_latency_ms": 0.1275, "is_canary": false}, {"episode": 52, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 982.28, "rolling_mean": 1089.0, "psi": 0.0959, "p99_latency_ms": 0.1216, "is_canary": false}, {"episode": 53, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1209.93, "rolling_mean": 1184.72, "psi": 0.0905, "p99_latency_ms": 0.1332, "is_canary": false}, {"episode": 54, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 917.82, "rolling_mean": 1207.84, "psi": 0.0846, "p99_latency_ms": 0.1248, "is_canary": false}, {"episode": 55, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 810.92, "rolling_mean": 1149.12, "psi": 0.078, "p99_latency_ms": 0.1622, "is_canary": false}, {"episode": 56, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 2091.72, "rolling_mean": 1299.61, "psi": 0.0861, "p99_latency_ms": 0.1169, "is_canary": false}, {"episode": 57, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1829.96, "rolling_mean": 1267.48, "psi": 0.0987, "p99_latency_ms": 0.0708, "is_canary": false}, {"episode": 58, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1407.04, "rolling_mean": 1311.42, "psi": 0.1012, "p99_latency_ms": 0.0663, "is_canary": false}, {"episode": 59, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1460.28, "rolling_mean": 1338.74, "psi": 0.0791, "p99_latency_ms": 0.0816, "is_canary": false}, {"episode": 60, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1465.48, "rolling_mean": 1399.14, "psi": 0.0754, "p99_latency_ms": 0.1002, "is_canary": false}, {"episode": 61, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 965.44, "rolling_mean": 1368.58, "psi": 0.0822, "p99_latency_ms": 0.064, "is_canary": false}, {"episode": 62, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1535.29, "rolling_mean": 1445.77, "psi": 0.0899, "p99_latency_ms": 0.0664, "is_canary": false}, {"episode": 63, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1241.67, "rolling_mean": 1499.61, "psi": 0.0889, "p99_latency_ms": 0.0732, "is_canary": false}, {"episode": 64, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1601.52, "rolling_mean": 1438.34, "psi": 0.076, "p99_latency_ms": 0.0688, "is_canary": false}, {"episode": 65, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 847.82, "rolling_mean": 1315.57, "psi": 0.0918, "p99_latency_ms": 0.0689, "is_canary": false}, {"episode": 66, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1166.92, "rolling_mean": 1285.55, "psi": 0.0819, "p99_latency_ms": 0.0857, "is_canary": false}, {"episode": 67, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 143.11, "rolling_mean": 1120.91, "psi": 0.0832, "p99_latency_ms": 0.0627, "is_canary": false}, {"episode": 68, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 553.76, "rolling_mean": 1006.94, "psi": 0.0824, "p99_latency_ms": 0.0742, "is_canary": false}, {"episode": 69, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 924.05, "rolling_mean": 1001.77, "psi": 0.0727, "p99_latency_ms": 0.1149, "is_canary": false}, {"episode": 70, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1250.47, "rolling_mean": 966.16, "psi": 0.0802, "p99_latency_ms": 0.1228, "is_canary": false}, {"episode": 71, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 272.58, "rolling_mean": 845.03, "psi": 0.082, "p99_latency_ms": 0.214, "is_canary": false}, {"episode": 72, "era": "era_3_heavy_gravity_saws", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 690.38, "rolling_mean": 731.14, "psi": 0.0881, "p99_latency_ms": 0.0764, "is_canary": false}, {"episode": 73, "era": "era_4_hyper_wind_sensor_drift", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 305.15, "rolling_mean": 663.3, "psi": 0.0934, "p99_latency_ms": 0.1229, "is_canary": false}, {"episode": 74, "era": "era_4_hyper_wind_sensor_drift", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 136.93, "rolling_mean": 534.55, "psi": 0.0953, "p99_latency_ms": 0.1254, "is_canary": false}, {"episode": 75, "era": "era_4_hyper_wind_sensor_drift", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1108.33, "rolling_mean": 655.21, "psi": 0.1234, "p99_latency_ms": 0.0701, "is_canary": false}, {"episode": 76, "era": "era_4_hyper_wind_sensor_drift", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 1209.66, "rolling_mean": 737.19, "psi": 0.1389, "p99_latency_ms": 0.1278, "is_canary": false}, {"episode": 77, "era": "era_4_hyper_wind_sensor_drift", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 284.72, "rolling_mean": 657.28, "psi": 0.1401, "p99_latency_ms": 0.1266, "is_canary": false}, {"episode": 78, "era": "era_4_hyper_wind_sensor_drift", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 118.45, "rolling_mean": 515.77, "psi": 0.1451, "p99_latency_ms": 0.1435, "is_canary": false}, {"episode": 79, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "canary", "score": 979.86, "rolling_mean": 604.19, "psi": 0.1728, "p99_latency_ms": 0.0484, "is_canary": true}, {"episode": 80, "era": "era_4_hyper_wind_sensor_drift", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 638.47, "rolling_mean": 597.7, "psi": 0.201, "p99_latency_ms": 0.0657, "is_canary": false}, {"episode": 81, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "canary", "score": 467.95, "rolling_mean": 618.05, "psi": 0.2053, "p99_latency_ms": 0.0258, "is_canary": true}, {"episode": 82, "era": "era_4_hyper_wind_sensor_drift", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "version": "v1", "score": 791.03, "rolling_mean": 699.81, "psi": 0.2351, "p99_latency_ms": 0.0656, "is_canary": false}, {"episode": 83, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "canary", "score": 1194.65, "rolling_mean": 710.6, "psi": 0.2764, "p99_latency_ms": 0.0249, "is_canary": true}, {"episode": 84, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "canary", "score": 822.78, "rolling_mean": 662.24, "psi": 0.3141, "p99_latency_ms": 0.0245, "is_canary": true}, {"episode": 85, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 358.22, "rolling_mean": 358.22, "psi": 0.0, "p99_latency_ms": 0.0476, "is_canary": false}, {"episode": 86, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 698.84, "rolling_mean": 528.53, "psi": 0.2027, "p99_latency_ms": 0.0469, "is_canary": false}, {"episode": 87, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 1121.99, "rolling_mean": 726.35, "psi": 0.1, "p99_latency_ms": 0.0462, "is_canary": false}, {"episode": 88, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 152.71, "rolling_mean": 582.94, "psi": 0.0914, "p99_latency_ms": 0.0488, "is_canary": false}, {"episode": 89, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 143.2, "rolling_mean": 494.99, "psi": 0.0731, "p99_latency_ms": 0.0486, "is_canary": false}, {"episode": 90, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 836.82, "rolling_mean": 551.96, "psi": 0.0512, "p99_latency_ms": 0.0476, "is_canary": false}, {"episode": 91, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 1427.7, "rolling_mean": 677.07, "psi": 0.0337, "p99_latency_ms": 0.0264, "is_canary": false}, {"episode": 92, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 505.52, "rolling_mean": 655.62, "psi": 0.0296, "p99_latency_ms": 0.0255, "is_canary": false}, {"episode": 93, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 531.86, "rolling_mean": 677.33, "psi": 0.0272, "p99_latency_ms": 0.0254, "is_canary": false}, {"episode": 94, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 358.43, "rolling_mean": 634.78, "psi": 0.0318, "p99_latency_ms": 0.026, "is_canary": false}, {"episode": 95, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 1123.19, "rolling_mean": 634.93, "psi": 0.0276, "p99_latency_ms": 0.0284, "is_canary": false}, {"episode": 96, "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 1109.74, "rolling_mean": 754.56, "psi": 0.0256, "p99_latency_ms": 0.0255, "is_canary": false}, {"episode": 97, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 547.22, "rolling_mean": 805.06, "psi": 0.0414, "p99_latency_ms": 0.0262, "is_canary": false}, {"episode": 98, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 350.55, "rolling_mean": 744.28, "psi": 0.0616, "p99_latency_ms": 0.0268, "is_canary": false}, {"episode": 99, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 752.36, "rolling_mean": 659.86, "psi": 0.0727, "p99_latency_ms": 0.0248, "is_canary": false}, {"episode": 100, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 367.39, "rolling_mean": 642.59, "psi": 0.087, "p99_latency_ms": 0.0292, "is_canary": false}, {"episode": 101, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 452.01, "rolling_mean": 632.61, "psi": 0.1021, "p99_latency_ms": 0.0254, "is_canary": false}, {"episode": 102, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 163.05, "rolling_mean": 608.19, "psi": 0.1204, "p99_latency_ms": 0.0241, "is_canary": false}, {"episode": 103, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 633.25, "rolling_mean": 546.95, "psi": 0.1359, "p99_latency_ms": 0.0483, "is_canary": false}, {"episode": 104, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 911.04, "rolling_mean": 522.11, "psi": 0.1501, "p99_latency_ms": 0.04, "is_canary": false}, {"episode": 105, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 982.61, "rolling_mean": 576.53, "psi": 0.1694, "p99_latency_ms": 0.0459, "is_canary": false}, {"episode": 106, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 235.42, "rolling_mean": 562.14, "psi": 0.2032, "p99_latency_ms": 0.0341, "is_canary": false}, {"episode": 107, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 245.04, "rolling_mean": 498.73, "psi": 0.2323, "p99_latency_ms": 0.029, "is_canary": false}, {"episode": 108, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 190.0, "rolling_mean": 476.55, "psi": 0.2608, "p99_latency_ms": 0.0386, "is_canary": false}, {"episode": 109, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 347.54, "rolling_mean": 463.49, "psi": 0.2886, "p99_latency_ms": 0.0469, "is_canary": false}, {"episode": 110, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 177.06, "rolling_mean": 465.25, "psi": 0.3217, "p99_latency_ms": 0.0362, "is_canary": false}, {"episode": 111, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 219.14, "rolling_mean": 413.48, "psi": 0.365, "p99_latency_ms": 0.0499, "is_canary": false}, {"episode": 112, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 725.61, "rolling_mean": 390.3, "psi": 0.4345, "p99_latency_ms": 0.0476, "is_canary": false}, {"episode": 113, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 474.94, "rolling_mean": 326.84, "psi": 0.5022, "p99_latency_ms": 0.0468, "is_canary": false}, {"episode": 114, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 934.65, "rolling_mean": 414.25, "psi": 0.6168, "p99_latency_ms": 0.0266, "is_canary": false}, {"episode": 115, "era": "era_1_standard_recurrence", "model_name": "QLearningModel(gen=2)", "model_type": "QLearning", "version": "canary", "score": 822.3, "rolling_mean": 486.4, "psi": 0.8929, "p99_latency_ms": 0.0019, "is_canary": true}, {"episode": 116, "era": "era_1_standard_recurrence", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "version": "v2", "score": 145.57, "rolling_mean": 480.85, "psi": 1.1202, "p99_latency_ms": 0.0386, "is_canary": false}, {"episode": 117, "era": "era_1_standard_recurrence", "model_name": "QLearningModel(gen=2)", "model_type": "QLearning", "version": "canary", "score": 234.06, "rolling_mean": 466.67, "psi": 1.113, "p99_latency_ms": 0.0018, "is_canary": true}, {"episode": 118, "era": "era_1_standard_recurrence", "model_name": "QLearningModel(gen=2)", "model_type": "QLearning", "version": "canary", "score": 566.55, "rolling_mean": 515.35, "psi": 1.1094, "p99_latency_ms": 0.0019, "is_canary": true}, {"episode": 119, "era": "era_1_standard_recurrence", "model_name": "QLearningModel(gen=2)", "model_type": "QLearning", "version": "v3", "score": 351.6, "rolling_mean": 351.6, "psi": 0.0, "p99_latency_ms": 0.0041, "is_canary": false}, {"episode": 120, "era": "era_1_standard_recurrence", "model_name": "QLearningModel(gen=2)", "model_type": "QLearning", "version": "v3", "score": 1361.07, "rolling_mean": 856.34, "psi": 0.3259, "p99_latency_ms": 0.0025, "is_canary": false}], "events": [{"episode": 1, "event_type": "era_shift", "era": "era_1_standard", "detail": "Standard physics and balanced ground-spike mix"}, {"episode": 1, "event_type": "decay_alert", "era": "era_1_standard", "detail": "Initial RandomBaselineModel floor upgrade"}, {"episode": 5, "event_type": "canary_start", "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "detail": "Passed all gates: delta=+462.89 (95% CI [+291.41, +634.37], t=4.44, p99=0.118ms)"}, {"episode": 10, "event_type": "promotion", "version": "v1", "era": "era_1_standard", "model_name": "KNNMemoryModel(gen=2,k=3)", "model_type": "KNNMemory", "mean_score": 883.13, "detail": "Canary graduated to 100% GA across 6 canary episodes (live_mean=648.8)"}, {"episode": 14, "event_type": "decay_alert", "era": "era_1_standard", "detail": "[page_hinkley_drift] Page-Hinkley statistic (1229.3) exceeded threshold (950.0)"}, {"episode": 25, "event_type": "era_shift", "era": "era_2_overhead_surge", "detail": "Concept Drift: Low-ceiling overhead barrier surge (+45% barriers, +10% speed)"}, {"episode": 30, "event_type": "decay_alert", "era": "era_2_overhead_surge", "detail": "[page_hinkley_drift] Page-Hinkley statistic (1116.3) exceeded threshold (950.0)"}, {"episode": 36, "event_type": "decay_alert", "era": "era_2_overhead_surge", "detail": "[relative_score_decay] Rolling mean decayed -34.2% (581.5 vs ref 883.1)"}, {"episode": 43, "event_type": "decay_alert", "era": "era_2_overhead_surge", "detail": "[relative_score_decay] Rolling mean decayed -38.4% (543.9 vs ref 883.1)"}, {"episode": 49, "event_type": "era_shift", "era": "era_3_heavy_gravity_saws", "detail": "Physics & Hazard Drift: Heavy gravity (+32% g), tighter jump arcs, oscillating saws"}, {"episode": 49, "event_type": "decay_alert", "era": "era_3_heavy_gravity_saws", "detail": "[page_hinkley_drift] Page-Hinkley statistic (2959.7) exceeded threshold (950.0)"}, {"episode": 68, "event_type": "decay_alert", "era": "era_3_heavy_gravity_saws", "detail": "[page_hinkley_drift] Page-Hinkley statistic (999.4) exceeded threshold (950.0)"}, {"episode": 73, "event_type": "era_shift", "era": "era_4_hyper_wind_sensor_drift", "detail": "Covariate + Speed Drift: +28% speed, headwind, and noisy sensor observations"}, {"episode": 75, "event_type": "decay_alert", "era": "era_4_hyper_wind_sensor_drift", "detail": "[relative_score_decay] Rolling mean decayed -25.8% (655.2 vs ref 883.1)"}, {"episode": 79, "event_type": "canary_start", "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "detail": "Passed all gates: delta=+290.54 (95% CI [+130.02, +451.05], t=2.98, p99=0.034ms)"}, {"episode": 84, "event_type": "promotion", "version": "v2", "era": "era_4_hyper_wind_sensor_drift", "model_name": "RecurrentElmanModel(gen=3,h=10,leak=0.65)", "model_type": "RecurrentRNN", "mean_score": 659.57, "detail": "Canary graduated to 100% GA across 4 canary episodes (live_mean=866.3)"}, {"episode": 84, "event_type": "decay_alert", "era": "era_4_hyper_wind_sensor_drift", "detail": "[relative_score_decay] Rolling mean decayed -25.0% (662.2 vs ref 883.1)"}, {"episode": 97, "event_type": "era_shift", "era": "era_1_standard_recurrence", "detail": "Standard physics and balanced ground-spike mix"}, {"episode": 102, "event_type": "decay_alert", "era": "era_1_standard_recurrence", "detail": "[page_hinkley_drift] Page-Hinkley statistic (1114.8) exceeded threshold (950.0)"}, {"episode": 109, "event_type": "decay_alert", "era": "era_1_standard_recurrence", "detail": "[relative_score_decay] Rolling mean decayed -29.7% (463.5 vs ref 659.6)"}, {"episode": 113, "event_type": "canary_start", "era": "era_1_standard_recurrence", "model_name": "QLearningModel(gen=2)", "model_type": "QLearning", "detail": "Passed all gates: delta=+235.06 (95% CI [+68.89, +401.24], t=2.33, p99=0.002ms)"}, {"episode": 118, "event_type": "promotion", "version": "v3", "era": "era_1_standard_recurrence", "model_name": "QLearningModel(gen=2)", "model_type": "QLearning", "mean_score": 774.38, "detail": "Canary graduated to 100% GA across 3 canary episodes (live_mean=541.0)"}, {"episode": 118, "event_type": "decay_alert", "era": "era_1_standard_recurrence", "detail": "[relative_score_decay] Rolling mean decayed -21.9% (515.4 vs ref 659.6)"}], "floor_score": 420.24};
+const tl = DATA.timeline || [];
+const evs = DATA.events || [];
+const tip = document.getElementById('tooltip');
+
+function showTip(evt, htmlText) {
+  tip.innerHTML = htmlText;
+  tip.style.display = 'block';
+  tip.style.left = (evt.clientX + 12) + 'px';
+  tip.style.top = (evt.clientY + 12) + 'px';
+}
+function hideTip() { tip.style.display = 'none'; }
+
+function renderScoreChart() {
+  const svg = document.getElementById('scoreChart');
+  if (!tl.length) return;
+  const W = 1100, H = 320, padL = 55, padR = 25, padT = 28, padB = 34;
+  const maxEp = Math.max(...tl.map(d => d.episode), 1);
+  const maxSc = Math.max(...tl.map(d => Math.max(d.score, d.rolling_mean)), DATA.floor_score * 2, 1200) * 1.08;
+  const x = ep => padL + ((ep - 1) / Math.max(1, maxEp - 1)) * (W - padL - padR);
+  const y = sc => H - padB - (Math.min(maxSc, Math.max(0, sc)) / maxSc) * (H - padT - padB);
+
+  let out = '';
+  // Shaded Era bands
+  const eraColors = ['#131c31', '#1a1830', '#14242b', '#261924', '#162033'];
+  let startIdx = 0, bandIdx = 0;
+  for (let i = 1; i <= tl.length; i++) {
+    if (i === tl.length || tl[i].era !== tl[startIdx].era) {
+      const x1 = x(tl[startIdx].episode);
+      const x2 = x(tl[i - 1].episode);
+      const col = eraColors[bandIdx % eraColors.length];
+      out += `<rect x="${x1}" y="${padT}" width="${Math.max(2, x2 - x1)}" height="${H - padT - padB}" fill="${col}" />`;
+      out += `<text x="${x1 + 6}" y="${padT + 14}" fill="#94a3b8" font-size="10.5" font-family="Consolas">${tl[startIdx].era}</text>`;
+      startIdx = i;
+      bandIdx++;
+    }
+  }
+
+  // Grid & Y-axis labels
+  for (let g = 0; g <= 4; g++) {
+    const val = (maxSc / 4) * g;
+    const yg = y(val);
+    out += `<line x1="${padL}" y1="${yg}" x2="${W - padR}" y2="${yg}" stroke="#1e293b" stroke-width="1"/>`;
+    out += `<text x="${padL - 8}" y="${yg + 4}" fill="#64748b" font-size="10.5" text-anchor="end">${Math.round(val)}</text>`;
+  }
+
+  // Baseline floor line
+  const yFloor = y(DATA.floor_score);
+  out += `<line x1="${padL}" y1="${yFloor}" x2="${W - padR}" y2="${yFloor}" stroke="#f43f5e" stroke-dasharray="5,4" stroke-width="1.5"/>`;
+
+  // Event vertical markers
+  evs.forEach(ev => {
+    const xe = x(ev.episode);
+    if (ev.event_type === 'promotion') {
+      out += `<line x1="${xe}" y1="${padT}" x2="${xe}" y2="${H - padB}" stroke="#10b981" stroke-width="1.6" stroke-dasharray="3,3"/>`;
+      out += `<text x="${xe + 3}" y="${H - padB - 6}" fill="#34d399" font-size="10" font-weight="bold">${ev.version || 'GA'}</text>`;
+    } else if (ev.event_type === 'decay_alert') {
+      out += `<line x1="${xe}" y1="${padT}" x2="${xe}" y2="${H - padB}" stroke="#f59e0b" stroke-width="1.1" stroke-opacity="0.65"/>`;
+    }
+  });
+
+  // Scatter episode points
+  tl.forEach((d, idx) => {
+    const cx = x(d.episode), cy = y(d.score);
+    const col = d.is_canary ? '#facc15' : '#64748b';
+    out += `<circle cx="${cx}" cy="${cy}" r="${d.is_canary ? 3.6 : 2.6}" fill="${col}" data-idx="${idx}" class="ep-dot"/>`;
+  });
+
+  // Rolling mean polyline
+  const pts = tl.map(d => `${x(d.episode).toFixed(1)},${y(d.rolling_mean).toFixed(1)}`).join(' ');
+  out += `<polyline fill="none" stroke="#38bdf8" stroke-width="2.4" points="${pts}"/>`;
+
+  svg.innerHTML = out;
+  svg.querySelectorAll('.ep-dot').forEach(el => {
+    el.addEventListener('mouseenter', evt => {
+      const d = tl[+el.getAttribute('data-idx')];
+      showTip(evt, `<strong>Ep ${d.episode}</strong> [${d.era}]<br/>Model: ${d.model_name} (${d.version})<br/>Score: ${d.score} | Rolling: ${d.rolling_mean}<br/>PSI: ${d.psi} | p99: ${d.p99_latency_ms} ms`);
+    });
+    el.addEventListener('mouseleave', hideTip);
+  });
+}
+
+function renderLineMetric(svgId, field, threshold, color, threshLabel) {
+  const svg = document.getElementById(svgId);
+  if (!tl.length) return;
+  const W = 540, H = 210, padL = 48, padR = 18, padT = 18, padB = 26;
+  const maxEp = Math.max(...tl.map(d => d.episode), 1);
+  const maxVal = Math.max(...tl.map(d => d[field] || 0), threshold * 1.35, 0.05);
+  const x = ep => padL + ((ep - 1) / Math.max(1, maxEp - 1)) * (W - padL - padR);
+  const y = v => H - padB - (Math.min(maxVal, Math.max(0, v)) / maxVal) * (H - padT - padB);
+
+  let out = '';
+  for (let g = 0; g <= 3; g++) {
+    const val = (maxVal / 3) * g;
+    const yg = y(val);
+    out += `<line x1="${padL}" y1="${yg}" x2="${W - padR}" y2="${yg}" stroke="#1e293b" stroke-width="1"/>`;
+    out += `<text x="${padL - 6}" y="${yg + 4}" fill="#64748b" font-size="10" text-anchor="end">${val.toFixed(3)}</text>`;
+  }
+  const yt = y(threshold);
+  out += `<line x1="${padL}" y1="${yt}" x2="${W - padR}" y2="${yt}" stroke="#f43f5e" stroke-dasharray="4,4" stroke-width="1.4"/>`;
+  out += `<text x="${W - padR - 4}" y="${yt - 5}" fill="#fb7185" font-size="10" text-anchor="end">${threshLabel}</text>`;
+
+  const pts = tl.map(d => `${x(d.episode).toFixed(1)},${y(d[field] || 0).toFixed(1)}`).join(' ');
+  out += `<polyline fill="none" stroke="${color}" stroke-width="2" points="${pts}"/>`;
+  svg.innerHTML = out;
+}
+
+renderScoreChart();
+renderLineMetric('psiChart', 'psi', 0.26, '#a855f7', 'Drift Alert PSI=0.26');
+renderLineMetric('latChart', 'p99_latency_ms', 0.50, '#10b981', 'SLO <= 0.50 ms');
+</script>
+</body>
+</html>
